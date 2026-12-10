@@ -13,11 +13,13 @@ export function AuthForm({
   demo,
   demoUsers,
   demoPassword,
+  registrationOpen,
 }: {
   mode: "login" | "register";
   demo: boolean;
   demoUsers?: string[];
   demoPassword?: string;
+  registrationOpen: boolean;
 }) {
   const router = useRouter();
   const [localDemo, setLocalDemo] = useLocalDemo();
@@ -108,6 +110,7 @@ export function AuthForm({
             {busy ? "Palun oota..." : mode === "login" ? "Logi sisse" : "Loo konto"}
           </Button>
         </form>
+        {(registrationOpen || mode === "register") && (
         <p className="text-center text-sm text-muted">
           {mode === "login" ? (
             <>
@@ -125,6 +128,7 @@ export function AuthForm({
             </>
           )}
         </p>
+        )}
       </Card>
 
       {demo && mode === "login" && localDemo && demoUsers && (

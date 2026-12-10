@@ -12,6 +12,7 @@ Next.js (App Router) + TypeScript, Tailwind CSS, Prisma and PostgreSQL. UI langu
 | `PORT`         | no       | Port to listen on (set automatically by most hosting platforms)    |
 | `ANTHROPIC_API_KEY` | when `DEMO_MODE=false` | Used by `POST /api/extract` to read receipt photos |
 | `EXTRACT_MODEL` | no      | Model for reading receipts (default `claude-haiku-5-5`)            |
+| `REGISTRATION_OPEN` | no | `true` allows sign-up, creating and joining households. Default: closed |
 | `ADMIN_USER`   | no       | User name allowed to download `/api/admin/research-log.csv`        |
 
 Copy `.env.example` to `.env` for local use. Never commit `.env`.
@@ -21,6 +22,31 @@ Copy `.env.example` to `.env` for local use. Never commit `.env`.
 - `npm run build` – `prisma generate && next build`
 - `npm start` – `prisma migrate deploy && next start` (applies migrations, listens on `PORT`)
 - `npm run db:seed` – idempotent demo data seed
+
+## Study participants
+
+The scripts act on the database in `DATABASE_URL` and print its host first. From your own computer
+use the database's **public** connection string (Railway: Postgres → Variables → `DATABASE_PUBLIC_URL`).
+In PowerShell, paste it at the prompt so it stays out of the command history:
+
+```powershell
+$env:DATABASE_URL = Read-Host "DATABASE_URL"
+npx tsx scripts/seed-participants.ts --dry-run        # what would be created
+npx tsx scripts/seed-participants.ts                  # create P01…P10, passwords shown once
+npx tsx scripts/reset-participant-password.ts P03     # new password, signs P03 out
+npx tsx scripts/purge-study-data.ts                   # counts only (P01…P10)
+npx tsx scripts/purge-study-data.ts --confirm         # deletes permanently
+npx tsx scripts/purge-study-data.ts "Name One" P02    # specific users
+```
+
+Isolation check against the running app (creates and removes one receipt as P02):
+
+```powershell
+$env:BASE_URL = "https://your-app.example"
+$env:P01_PASSWORD = Read-Host "P01"
+$env:P02_PASSWORD = Read-Host "P02"
+npx tsx scripts/test-isolation.ts
+```
 
 ## Demo mode
 

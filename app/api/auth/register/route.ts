@@ -3,9 +3,11 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { startSession } from "@/lib/auth";
 import { HttpError, readJson, route, str } from "@/lib/api";
+import { registrationOpen } from "@/lib/registration";
 import { clientIp, tooManyAttempts } from "@/lib/rate-limit";
 
 export const POST = route(async (req: Request) => {
+  if (!registrationOpen()) return new Response(null, { status: 404 });
   if (tooManyAttempts(`register:${clientIp(req)}`, 10, 60 * 60 * 1000)) {
     throw new HttpError(429, "Liiga palju katseid. Proovi hiljem uuesti.");
   }

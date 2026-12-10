@@ -8,11 +8,11 @@ import { Field, Input } from "@/components/ui/input";
 import { ErrorState } from "@/components/states";
 import { useLocalDemo } from "@/lib/demo-client";
 
-type Me = { name: string; householdId: string | null; demo: boolean; expiryNotice: boolean };
+type Me = { name: string; householdId: string | null; demo: boolean; expiryNotice: boolean; registrationOpen: boolean };
 type ExpiryResult = { deleted: number; items: { seller: string; content: string }[] };
 type Household = {
   name: string;
-  inviteCode: string;
+  inviteCode: string | null;
   members: { id: string; name: string }[];
 };
 
@@ -101,7 +101,7 @@ export function HouseholdView() {
   }
 
   async function copyCode() {
-    if (!household) return;
+    if (!household?.inviteCode) return;
     try {
       await navigator.clipboard.writeText(household.inviteCode);
       setCopied(true);
@@ -132,6 +132,7 @@ export function HouseholdView() {
               ))}
             </ul>
           </div>
+          {household.inviteCode && (
           <div>
             <p className="mb-2 text-sm font-medium">Kutsekood</p>
             <div className="flex items-center gap-2">
@@ -147,7 +148,10 @@ export function HouseholdView() {
               Jaga seda koodi inimestega, kes peaksid sinu leibkonna tšekke nägema.
             </p>
           </div>
+          )}
         </Card>
+      ) : !me.registrationOpen ? (
+        <Card className="p-5 text-sm">Sul pole leibkonda. Võta ühendust rakenduse haldajaga.</Card>
       ) : (
         <>
           <Card className="space-y-4 p-5">
