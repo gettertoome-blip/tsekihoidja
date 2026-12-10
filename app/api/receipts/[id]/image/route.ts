@@ -9,16 +9,16 @@ export const GET = route(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
   const wantThumb = new URL(req.url).searchParams.get("thumb") === "1";
 
-  const receipt: { thumbData?: Uint8Array | null; imageData: Uint8Array; imageMime: string } | null =
-    await prisma.receipt.findFirst({
-      where: { id, householdId },
-      select: { thumbData: wantThumb, imageData: true, imageMime: true },
-    });
+  const receipt = await prisma.receipt.findFirst({
+    where: { id, householdId },
+    select: { image: { select: { thumbData: wantThumb, imageData: true, imageMime: true } } },
+  });
   if (!receipt) throw new HttpError(404, "Pilti ei leitud.");
 
-  const thumb = receipt.thumbData ?? null;
-  const bytes = thumb ?? receipt.imageData;
-  const mime = thumb ? "image/jpeg" : receipt.imageMime;
+  const image: { thumbData?: Uint8Array | null; imageData: Uint8Array; imageMime: string } = receipt.image;
+  const thumb = image.thumbData ?? null;
+  const bytes = thumb ?? image.imageData;
+  const mime = thumb ? "image/jpeg" : image.imageMime;
   return new Response(new Uint8Array(bytes), {
     headers: {
       "Content-Type": mime,

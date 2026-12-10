@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { HttpError, requireMember, route } from "@/lib/api";
+import { HttpError, requireMember, route, str } from "@/lib/api";
 import { IMAGE_MIMES, listSelect, MAX_IMAGE_BYTES, parseFields, serialize } from "@/lib/receipts";
 
 export const dynamic = "force-dynamic";
@@ -35,19 +36,31 @@ export const POST = route(async (req: Request) => {
     throw new HttpError(400, "Vigane päring.");
   }
   const fields = parseFields(Object.fromEntries(form.entries()));
-  const image = await readImage(form.get("image"), "Pilt", true);
-  const thumb = await readImage(form.get("thumb"), "Eelvaade", false);
+  // Further products of the same purchase refer to the already stored photo.
+  const existingId = str(form.get("imageId"), 40);
+  let imageRelation: Prisma.ReceiptCreateInput["image"];
+  if (existingId) {
+    // Only photos used by this household's own receipts may be reused.
+    const own = await prisma.receipt.findFirst({
+      where: { imageId: existingId, householdId },
+      select: { id: true },
+    });
+    if (!own) throw new HttpError(404, "Pilti ei leitud.");
+    imageRelation = { connect: { id: existingId } };
+  } else {
+    const image = await readImage(form.get("image"), "Pilt", true);
+    const thumb = await readImage(form.get("thumb"), "Eelvaade", false);
+    imageRelation = { create: { imageData: image!.data, imageMime: image!.mime, thumbData: thumb?.data } };
+  }
 
   const created = await prisma.receipt.create({
     data: {
       ...fields,
-      householdId,
-      addedById: user.id,
-      imageData: image!.data,
-      imageMime: image!.mime,
-      thumbData: thumb?.data,
+      household: { connect: { id: householdId } },
+      addedBy: { connect: { id: user.id } },
+      image: imageRelation,
     },
-    select: { id: true },
+    select: { id: true, imageId: true },
   });
-  return NextResponse.json({ id: created.id }, { status: 201 });
+  return NextResponse.json(created, { status: 201 });
 });

@@ -46,16 +46,15 @@ export async function seedDemo(prisma: PrismaClient) {
       const imageData = readFileSync(path.join(process.cwd(), "public", sample.file));
       await prisma.receipt.create({
         data: {
-          householdId: household.id,
-          addedById: users[i % users.length].id,
+          household: { connect: { id: household.id } },
+          addedBy: { connect: { id: users[i % users.length].id } },
           seller: sample.seller,
           content: sample.content,
           total: sample.total,
           category: suggestCategory(sample.content),
           purchaseDate: new Date(sample.date + "T00:00:00Z"),
           retainUntil: new Date(addYearsIso(sample.date, 2) + "T00:00:00Z"),
-          imageData,
-          imageMime: "image/svg+xml",
+          image: { create: { imageData, imageMime: "image/svg+xml" } },
         },
       });
     }

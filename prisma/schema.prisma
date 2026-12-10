@@ -55,10 +55,13 @@ model Receipt {
   content      String
   total        Decimal?  @db.Decimal(10, 2)
   category     String
-  imageData    Bytes
-  // small preview shown in lists, so list responses never carry full images
-  thumbData    Bytes?
-  imageMime    String
+  // several entries (products) of one purchase can share the same photo
+  imageId      String
+  image        ReceiptImage @relation(fields: [imageId], references: [id])
+  // Unused copies from before ReceiptImage; to be dropped in a later migration.
+  legacyImageData Bytes?  @map("imageData")
+  legacyThumbData Bytes?  @map("thumbData")
+  legacyImageMime String? @map("imageMime")
   retainUntil  DateTime  @db.Date
   createdAt    DateTime  @default(now())
   household    Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
@@ -66,4 +69,16 @@ model Receipt {
 
   @@index([householdId, purchaseDate])
   @@index([retainUntil])
+  @@index([imageId])
+}
+
+// Deleted by a database trigger once no receipt refers to it.
+model ReceiptImage {
+  id        String    @id @default(cuid())
+  imageData Bytes
+  // small preview shown in lists, so list responses never carry full images
+  thumbData Bytes?
+  imageMime String
+  createdAt DateTime  @default(now())
+  receipts  Receipt[]
 }

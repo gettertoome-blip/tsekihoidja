@@ -23,13 +23,13 @@ const MONTHS = [
 
 /**
  * Groups entries (already newest first) by month and, inside a month, by
- * purchase: same seller, date and person who added it.
+ * purchase: same photo, seller and date.
  */
 function groupByMonth(list: ReceiptDto[]) {
   const months = new Map<string, Map<string, ReceiptDto[]>>();
   for (const r of list) {
     const month = r.purchaseDate.slice(0, 7);
-    const key = JSON.stringify([r.purchaseDate, r.seller.toLowerCase(), r.addedById]);
+    const key = JSON.stringify([r.imageId, r.purchaseDate, r.seller.toLowerCase()]);
     const purchases = months.get(month) ?? new Map<string, ReceiptDto[]>();
     months.set(month, purchases);
     // Entries arrive newest first; prepend to keep the order they were added in.

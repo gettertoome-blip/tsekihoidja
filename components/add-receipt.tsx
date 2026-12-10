@@ -39,6 +39,8 @@ export function AddReceipt({ demo }: { demo: boolean }) {
   const [meta, setMeta] = useState<ExtractMeta | null>(null);
   // Product lines read from the receipt; every ticked one is saved as its own entry.
   const [items, setItems] = useState<Item[]>([]);
+  // Set once the photo is stored; later entries of the same purchase reuse it.
+  const [imageId, setImageId] = useState("");
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
 
@@ -100,6 +102,7 @@ export function AddReceipt({ demo }: { demo: boolean }) {
   async function usePhoto() {
     if (!photo) return;
     setError("");
+    setImageId("");
     setStep("reading");
     try {
       if (demo) {
@@ -166,6 +169,7 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     setError("");
     try {
       const thumb = await makeThumb(image);
+      let storedId = imageId;
       const entries = hasItems
         ? items.flatMap((i, index) =>
             i.selected && !i.saved ? [{ index, content: i.name, total: i.price, category: i.category }] : [],
@@ -179,11 +183,17 @@ export function AddReceipt({ demo }: { demo: boolean }) {
         form.set("total", entry.total.trim());
         form.set("category", entry.category);
         form.set("retainUntil", retainUntil);
-        form.set("image", image, "receipt.jpg");
-        form.set("thumb", thumb, "thumb.jpg");
+        if (storedId) {
+          form.set("imageId", storedId);
+        } else {
+          form.set("image", image, "receipt.jpg");
+          form.set("thumb", thumb, "thumb.jpg");
+        }
         const res = await fetch("/api/receipts", { method: "POST", body: form });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return setError(data.error ?? "Salvestamine ebaõnnestus.");
+        storedId = data.imageId;
+        setImageId(storedId);
         // Remember what is already stored, so a retry does not create duplicates.
         if (entry.index >= 0) updateItem(entry.index, { saved: true });
       }

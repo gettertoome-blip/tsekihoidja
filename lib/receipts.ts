@@ -44,7 +44,7 @@ export function parseFields(input: Record<string, unknown>): ReceiptFields {
   };
 }
 
-// Never selects imageData/thumbData, so list responses stay small.
+// Never selects the image bytes, so list responses stay small.
 export const listSelect = {
   id: true,
   seller: true,
@@ -54,6 +54,7 @@ export const listSelect = {
   category: true,
   retainUntil: true,
   createdAt: true,
+  imageId: true,
   addedBy: { select: { id: true, name: true } },
 } satisfies Prisma.ReceiptSelect;
 
@@ -62,6 +63,7 @@ export type ListedReceipt = Prisma.ReceiptGetPayload<{ select: typeof listSelect
 export function serialize(r: ListedReceipt) {
   return {
     id: r.id,
+    imageId: r.imageId,
     seller: r.seller,
     purchaseDate: r.purchaseDate.toISOString().slice(0, 10),
     content: r.content,
