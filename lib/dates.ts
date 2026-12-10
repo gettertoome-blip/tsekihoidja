@@ -16,12 +16,17 @@ export function fromIso(iso: string): Date {
   return new Date(y, m - 1, d);
 }
 
-export function addYearsIso(iso: string, years: number): string {
+export function addMonthsIso(iso: string, months: number): string {
   const [y, m, d] = iso.split("-").map(Number);
-  const target = new Date(y + years, m - 1, d);
-  // 29 Feb + n years that overflows into March: clamp to the last day of Feb.
-  if (target.getMonth() !== m - 1) target.setDate(0);
+  const target = new Date(y, m - 1 + months, d);
+  // A day missing from the target month (31 Aug + 6 months, 29 Feb + 2 years)
+  // overflows into the next one: clamp to the last day of the target month.
+  if (target.getDate() !== d) target.setDate(0);
   return toIso(target);
+}
+
+export function addYearsIso(iso: string, years: number): string {
+  return addMonthsIso(iso, years * 12);
 }
 
 export function isValidIso(v: unknown): v is string {

@@ -8,7 +8,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Field, Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { CATEGORIES, suggestCategory } from "@/lib/categories";
-import { addYearsIso, isoToDisplay } from "@/lib/dates";
+import { addMonthsIso, addYearsIso, isoToDisplay, todayIso } from "@/lib/dates";
 import { fromSample, mockExtract, serverExtract, type ExtractMeta, type ReceiptItem } from "@/lib/extract";
 import { compressForUpload, makeThumb } from "@/lib/image";
 import { SAMPLES, sampleLabel } from "@/lib/samples";
@@ -30,7 +30,7 @@ export function AddReceipt({ demo }: { demo: boolean }) {
   const [date, setDate] = useState("");
   const [content, setContent] = useState("");
   const [total, setTotal] = useState("");
-  const [retention, setRetention] = useState<"default" | "custom">("default");
+  const [retention, setRetention] = useState<"halfYear" | "default" | "custom">("default");
   const [customDate, setCustomDate] = useState("");
   const [category, setCategory] = useState<string>(CATEGORIES[CATEGORIES.length - 1]);
   const [error, setError] = useState("");
@@ -50,7 +50,14 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     };
   }, [photo]);
 
-  const retainUntil = retention === "default" ? (date ? addYearsIso(date, 2) : "") : customDate;
+  const retainUntil =
+    retention === "custom"
+      ? customDate
+      : date
+        ? retention === "halfYear"
+          ? addMonthsIso(date, 6)
+          : addYearsIso(date, 2)
+        : "";
 
   function pickFile(file: File | undefined) {
     if (!file) return;
@@ -153,6 +160,8 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     if (!image) return;
     if (!retainUntil) return setError("Vali säilitamise kuupäev.");
     if (retainUntil < date) return setError("Säilitustähtaeg ei saa olla enne ostukuupäeva.");
+    // Otherwise the daily expiry job would delete the entry right away.
+    if (retainUntil <= todayIso()) return setError("Säilitustähtaeg on juba möödas, vali hilisem kuupäev.");
     setBusy(true);
     setError("");
     try {
@@ -399,6 +408,15 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     <Card className="space-y-5 p-5">
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Säilita kuni</legend>
+        <label className="flex items-center gap-3 rounded-lg border border-border p-3">
+          <input
+            type="radio"
+            className="accent-primary"
+            checked={retention === "halfYear"}
+            onChange={() => setRetention("halfYear")}
+          />
+          6 kuud ostukuupäevast
+        </label>
         <label className="flex items-center gap-3 rounded-lg border border-border p-3">
           <input
             type="radio"
