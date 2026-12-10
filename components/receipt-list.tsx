@@ -8,13 +8,45 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { EmptyState, ErrorState } from "@/components/states";
-import { ReceiptCard } from "@/components/receipt-card";
+import { PurchaseCard } from "@/components/receipt-card";
 import { CATEGORIES } from "@/lib/categories";
 import { isoToDisplay, toIso, todayIso } from "@/lib/dates";
 import { normalize } from "@/lib/text";
 import type { ReceiptDto } from "@/lib/receipts";
 
 const ALL = "all";
+
+const MONTHS = [
+  "Jaanuar", "Veebruar", "Märts", "Aprill", "Mai", "Juuni",
+  "Juuli", "August", "September", "Oktoober", "November", "Detsember",
+];
+
+/**
+ * Groups entries (already newest first) by month and, inside a month, by
+ * purchase: same seller, date and person who added it.
+ */
+function groupByMonth(list: ReceiptDto[]) {
+  const months = new Map<string, Map<string, ReceiptDto[]>>();
+  for (const r of list) {
+    const month = r.purchaseDate.slice(0, 7);
+    const key = JSON.stringify([r.purchaseDate, r.seller.toLowerCase(), r.addedById]);
+    const purchases = months.get(month) ?? new Map<string, ReceiptDto[]>();
+    months.set(month, purchases);
+    // Entries arrive newest first; prepend to keep the order they were added in.
+    purchases.set(key, [r, ...(purchases.get(key) ?? [])]);
+  }
+  return [...months].map(([month, purchases]) => {
+    const entries = [...purchases.values()].flat();
+    const cents = entries.reduce((sum, r) => sum + Math.round(Number(r.total ?? 0) * 100), 0);
+    return {
+      month,
+      title: `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`,
+      count: entries.length,
+      sum: cents ? (cents / 100).toFixed(2) : null,
+      purchases: [...purchases],
+    };
+  });
+}
 
 export function ReceiptList({ expiryNotice }: { expiryNotice: boolean }) {
   const router = useRouter();
@@ -52,6 +84,8 @@ export function ReceiptList({ expiryNotice }: { expiryNotice: boolean }) {
       return words.every((w) => hay.includes(w));
     });
   }, [receipts, query, category, from, to]);
+
+  const months = useMemo(() => groupByMonth(visible), [visible]);
 
   // Optional notice (off by default) for receipts that expire within 30 days.
   const expiringSoon = useMemo(() => {
@@ -142,16 +176,26 @@ export function ReceiptList({ expiryNotice }: { expiryNotice: boolean }) {
       {visible.length === 0 ? (
         <EmptyState title="Midagi ei leitud" text="Proovi teist otsingusõna või eemalda mõni filter." />
       ) : (
-        <>
-          <p className="text-sm text-muted">{visible.length} tšekki</p>
-          <ul className="grid gap-3 md:grid-cols-2">
-            {visible.map((r) => (
-              <li key={r.id}>
-                <ReceiptCard receipt={r} onDeleted={load} />
-              </li>
-            ))}
-          </ul>
-        </>
+        <div className="space-y-6">
+          {months.map((m) => (
+            <section key={m.month} className="space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="font-semibold">{m.title}</h2>
+                <p className="text-sm text-muted">
+                  {m.count} {m.count === 1 ? "toode" : "toodet"}
+                  {m.sum && ` · ${m.sum} €`}
+                </p>
+              </div>
+              <ul className="space-y-3">
+                {m.purchases.map(([key, entries]) => (
+                  <li key={key}>
+                    <PurchaseCard entries={entries} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
     </div>
   );
