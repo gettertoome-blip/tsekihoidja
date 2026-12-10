@@ -30,6 +30,7 @@ model User {
   household    Household? @relation(fields: [householdId], references: [id], onDelete: SetNull)
   receipts     Receipt[]
   sessions     Session[]
+  researchLogs ResearchLog[]
 
   @@index([householdId])
 }
@@ -81,4 +82,34 @@ model ReceiptImage {
   imageMime String
   createdAt DateTime  @default(now())
   receipts  Receipt[]
+  researchLogs ResearchLog[]
+}
+
+// Study measurements: one row per uploaded receipt photo (not per product entry).
+model ResearchLog {
+  id                       String        @id @default(cuid())
+  userId                   String
+  participantCode          String
+  captureId                String        @unique
+  receiptImageId           String?
+  // server time when /api/extract received the photo
+  uploadAt                 DateTime
+  savedAt                  DateTime?
+  extractSource            String
+  extractModel             String
+  extractMs                Int
+  failReason               String?
+  llmValues                Json?
+  confirmedValues          Json?
+  correctedFieldsCount     Int?
+  productsLlmCount         Int?
+  productsPreselectedCount Int?
+  productsSavedCount       Int?
+  productsRenamedCount     Int?
+  productsPriceChangedCount Int?
+  user                     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  receiptImage             ReceiptImage? @relation(fields: [receiptImageId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([receiptImageId])
 }

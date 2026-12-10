@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { HttpError, requireMember, route, str } from "@/lib/api";
+import { captureIdOf, logSave } from "@/lib/research-log";
 import { IMAGE_MIMES, listSelect, MAX_IMAGE_BYTES, parseFields, serialize } from "@/lib/receipts";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +62,15 @@ export const POST = route(async (req: Request) => {
       image: imageRelation,
     },
     select: { id: true, imageId: true },
+  });
+  // The client sends the study data with the last entry of a purchase.
+  await logSave({
+    userId: user.id,
+    captureId: captureIdOf(form.get("captureId")),
+    receiptImageId: created.imageId,
+    seller: fields.seller,
+    date: fields.purchaseDate.toISOString().slice(0, 10),
+    products: form.get("logProducts"),
   });
   return NextResponse.json(created, { status: 201 });
 });

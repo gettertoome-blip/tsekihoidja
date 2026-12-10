@@ -32,6 +32,7 @@ export function contentFromItems(items: ReceiptItem[]): string {
  */
 export async function serverExtract(
   image: Blob,
+  captureId: string,
 ): Promise<{ data: Extracted; items: ReceiptItem[]; meta: ExtractMeta }> {
   const started = Date.now();
   const failed = (reason: string) => ({
@@ -42,6 +43,7 @@ export async function serverExtract(
   try {
     const form = new FormData();
     form.set("file", image, "receipt.jpg");
+    if (captureId) form.set("captureId", captureId);
     const res = await fetch("/api/extract", {
       method: "POST",
       body: form,

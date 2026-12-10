@@ -12,6 +12,7 @@ Next.js (App Router) + TypeScript, Tailwind CSS, Prisma and PostgreSQL. UI langu
 | `PORT`         | no       | Port to listen on (set automatically by most hosting platforms)    |
 | `ANTHROPIC_API_KEY` | when `DEMO_MODE=false` | Used by `POST /api/extract` to read receipt photos |
 | `EXTRACT_MODEL` | no      | Model for reading receipts (default `claude-haiku-5-5`)            |
+| `ADMIN_USER`   | no       | User name allowed to download `/api/admin/research-log.csv`        |
 
 Copy `.env.example` to `.env` for local use. Never commit `.env`.
 

@@ -41,6 +41,8 @@ export function AddReceipt({ demo }: { demo: boolean }) {
   const [items, setItems] = useState<Item[]>([]);
   // Set once the photo is stored; later entries of the same purchase reuse it.
   const [imageId, setImageId] = useState("");
+  // Identifies one chosen photo in the study log.
+  const [captureId, setCaptureId] = useState("");
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
 
@@ -65,6 +67,7 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     if (!file) return;
     setError("");
     if (!file.type.startsWith("image/")) return setError("Palun vali pildifail.");
+    setCaptureId(crypto.randomUUID());
     setPhoto({ url: URL.createObjectURL(file), file });
   }
 
@@ -117,7 +120,7 @@ export function AddReceipt({ demo }: { demo: boolean }) {
         applySample(result.sample.id);
       } else {
         const blob = await compressForUpload(photo.file ?? photo.url);
-        const { data, items: lines, meta: m } = await serverExtract(blob);
+        const { data, items: lines, meta: m } = await serverExtract(blob, captureId);
         setImage(blob);
         setMeta(m);
         setItems(
@@ -175,8 +178,16 @@ export function AddReceipt({ demo }: { demo: boolean }) {
             i.selected && !i.saved ? [{ index, content: i.name, total: i.price, category: i.category }] : [],
           )
         : [{ index: -1, content, total, category }];
-      for (const entry of entries) {
+      // What the study log compares with the model's answer (never the receipt total).
+      const logProducts = hasItems
+        ? items.flatMap((i, index) => (i.selected ? [{ index, name: i.name, price: i.price }] : []))
+        : [{ name: content, price: "" }];
+      for (const [n, entry] of entries.entries()) {
         const form = new FormData();
+        if (!demo && n === entries.length - 1) {
+          form.set("captureId", captureId);
+          form.set("logProducts", JSON.stringify(logProducts));
+        }
         form.set("seller", seller.trim());
         form.set("purchaseDate", date);
         form.set("content", entry.content.trim());
