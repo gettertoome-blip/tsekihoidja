@@ -9,21 +9,14 @@ import { Field, Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { CATEGORIES, suggestCategory } from "@/lib/categories";
 import { addYearsIso, isoToDisplay } from "@/lib/dates";
-import {
-  contentFromItems,
-  fromSample,
-  MAX_CONTENT,
-  mockExtract,
-  serverExtract,
-  type ExtractMeta,
-  type ReceiptItem,
-} from "@/lib/extract";
+import { fromSample, mockExtract, serverExtract, type ExtractMeta, type ReceiptItem } from "@/lib/extract";
 import { compressForUpload, makeThumb } from "@/lib/image";
 import { SAMPLES, sampleLabel } from "@/lib/samples";
 import { useLocalDemo } from "@/lib/demo-client";
 
 type Step = "photo" | "reading" | "review" | "keep" | "done";
 type Photo = { url: string; file?: File; sampleId?: string };
+type Item = ReceiptItem & { selected: boolean; saved: boolean };
 
 export function AddReceipt({ demo }: { demo: boolean }) {
   const [localDemo] = useLocalDemo();
@@ -44,8 +37,8 @@ export function AddReceipt({ demo }: { demo: boolean }) {
   const [busy, setBusy] = useState(false);
   // Result info of the last automatic reading; kept in state only, never stored.
   const [meta, setMeta] = useState<ExtractMeta | null>(null);
-  // Product lines read from the receipt; ticked ones make up "Ostu sisu".
-  const [items, setItems] = useState<(ReceiptItem & { selected: boolean })[]>([]);
+  // Product lines read from the receipt; every ticked one is saved as its own entry.
+  const [items, setItems] = useState<Item[]>([]);
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
 
@@ -90,10 +83,11 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     setTotal(d.total);
   }
 
-  function toggleItem(index: number) {
-    const next = items.map((i, n) => (n === index ? { ...i, selected: !i.selected } : i));
-    setItems(next);
-    setContent(contentFromItems(next.filter((i) => i.selected)));
+  const hasItems = items.length > 0;
+  const selected = items.filter((i) => i.selected);
+
+  function updateItem(index: number, change: Partial<Item>) {
+    setItems((list) => list.map((i, n) => (n === index ? { ...i, ...change } : i)));
   }
 
   async function usePhoto() {
@@ -116,7 +110,14 @@ export function AddReceipt({ demo }: { demo: boolean }) {
         const { data, items: lines, meta: m } = await serverExtract(blob);
         setImage(blob);
         setMeta(m);
-        setItems(lines.map((i) => ({ ...i, selected: !i.extra })));
+        setItems(
+          lines.map((i) => ({
+            ...i,
+            category: i.category || suggestCategory(i.name),
+            selected: !i.extra,
+            saved: false,
+          })),
+        );
         setSampleId("");
         setSeller(data.seller);
         setDate(data.date);
@@ -132,16 +133,19 @@ export function AddReceipt({ demo }: { demo: boolean }) {
 
   function goToKeep() {
     setError("");
-    if (!seller.trim() || !content.trim() || !date) {
-      return setError("Müüja, ostukuupäev ja ostu sisu on kohustuslikud.");
+    const isSum = (v: string) => !v.trim() || /^\d{1,8}([.,]\d{1,2})?$/.test(v.trim());
+    if (hasItems) {
+      if (!seller.trim() || !date) return setError("Müüja ja ostukuupäev on kohustuslikud.");
+      if (!selected.length) return setError("Märgi vähemalt üks toode.");
+      if (selected.some((i) => !i.name.trim())) return setError("Märgitud tootel peab olema nimi.");
+      if (!selected.every((i) => isSum(i.price))) return setError("Hind peab olema number, nt 129.90.");
+    } else {
+      if (!seller.trim() || !content.trim() || !date) {
+        return setError("Müüja, ostukuupäev ja ostu sisu on kohustuslikud.");
+      }
+      if (!isSum(total)) return setError("Summa peab olema number, nt 129.90.");
+      setCategory(suggestCategory(content));
     }
-    if (content.trim().length > MAX_CONTENT) {
-      return setError(`Ostu sisu võib olla kuni ${MAX_CONTENT} märki.`);
-    }
-    if (total && !/^\d{1,8}([.,]\d{1,2})?$/.test(total.trim())) {
-      return setError("Summa peab olema number, nt 129.90.");
-    }
-    setCategory(suggestCategory(content));
     setStep("keep");
   }
 
@@ -152,18 +156,28 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     setBusy(true);
     setError("");
     try {
-      const form = new FormData();
-      form.set("seller", seller.trim());
-      form.set("purchaseDate", date);
-      form.set("content", content.trim());
-      form.set("total", total.trim());
-      form.set("category", category);
-      form.set("retainUntil", retainUntil);
-      form.set("image", image, "receipt.jpg");
-      form.set("thumb", await makeThumb(image), "thumb.jpg");
-      const res = await fetch("/api/receipts", { method: "POST", body: form });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) return setError(data.error ?? "Salvestamine ebaõnnestus.");
+      const thumb = await makeThumb(image);
+      const entries = hasItems
+        ? items.flatMap((i, index) =>
+            i.selected && !i.saved ? [{ index, content: i.name, total: i.price, category: i.category }] : [],
+          )
+        : [{ index: -1, content, total, category }];
+      for (const entry of entries) {
+        const form = new FormData();
+        form.set("seller", seller.trim());
+        form.set("purchaseDate", date);
+        form.set("content", entry.content.trim());
+        form.set("total", entry.total.trim());
+        form.set("category", entry.category);
+        form.set("retainUntil", retainUntil);
+        form.set("image", image, "receipt.jpg");
+        form.set("thumb", thumb, "thumb.jpg");
+        const res = await fetch("/api/receipts", { method: "POST", body: form });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setError(data.error ?? "Salvestamine ebaõnnestus.");
+        // Remember what is already stored, so a retry does not create duplicates.
+        if (entry.index >= 0) updateItem(entry.index, { saved: true });
+      }
       setStep("done");
     } catch {
       setError("Salvestamine ebaõnnestus. Kontrolli ühendust ja proovi uuesti.");
@@ -198,7 +212,9 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     return (
       <Card className="flex flex-col items-center gap-3 px-6 py-10 text-center" role="status">
         <CheckCircle2 className="h-14 w-14 text-green-700" />
-        <h2 className="text-xl font-semibold">Tšekk on salvestatud!</h2>
+        <h2 className="text-xl font-semibold">
+          {selected.length > 1 ? `Salvestatud ${selected.length} kannet!` : "Tšekk on salvestatud!"}
+        </h2>
         <p className="text-sm text-muted">
           Leiad selle nüüd avalehelt ja see kustutatakse automaatselt {isoToDisplay(retainUntil)}.
         </p>
@@ -328,29 +344,48 @@ export function AddReceipt({ demo }: { demo: boolean }) {
         <Field label="Ostukuupäev">
           <DatePicker value={date} onChange={setDate} ariaLabel="Ostukuupäev" />
         </Field>
-        {items.length > 0 && (
+        {hasItems && (
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Tooted tšekil</legend>
-            <p className="text-sm text-muted">Märgi tooted, mida soovid säilitada.</p>
+            <p className="text-sm text-muted">Märgi tooted, mida soovid säilitada. Iga toode salvestub eraldi kandena.</p>
             <ul className="space-y-1">
               {items.map((item, n) => (
                 <li key={n}>
-                  <label className="flex items-center gap-3 rounded-lg border border-border p-3 text-sm">
-                    <input type="checkbox" className="accent-primary" checked={item.selected} onChange={() => toggleItem(n)} />
-                    <span className="min-w-0 flex-1 break-words">{item.name}</span>
-                    {item.price && <span className="whitespace-nowrap text-muted">{item.price} €</span>}
-                  </label>
+                  <div className="flex items-center gap-2 rounded-lg border border-border p-2">
+                    <input
+                      type="checkbox"
+                      className="accent-primary"
+                      checked={item.selected}
+                      onChange={() => updateItem(n, { selected: !item.selected })}
+                      aria-label={`Säilita ${item.name}`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <Input aria-label="Toote nimi" value={item.name} onChange={(e) => updateItem(n, { name: e.target.value })} />
+                    </div>
+                    <div className="w-24">
+                      <Input
+                        aria-label="Hind, €"
+                        value={item.price}
+                        onChange={(e) => updateItem(n, { price: e.target.value })}
+                        inputMode="decimal"
+                      />
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>
           </fieldset>
         )}
-        <Field label="Ostu sisu">
-          <Input value={content} onChange={(e) => setContent(e.target.value)} />
-        </Field>
-        <Field label="Summa, € (valikuline)">
-          <Input value={total} onChange={(e) => setTotal(e.target.value)} inputMode="decimal" />
-        </Field>
+        {!hasItems && (
+          <>
+            <Field label="Ostu sisu">
+              <Input value={content} onChange={(e) => setContent(e.target.value)} />
+            </Field>
+            <Field label="Summa, € (valikuline)">
+              <Input value={total} onChange={(e) => setTotal(e.target.value)} inputMode="decimal" />
+            </Field>
+          </>
+        )}
         {errorEl}
         <Button className="w-full" onClick={goToKeep}>
           Kinnita
@@ -393,14 +428,30 @@ export function AddReceipt({ demo }: { demo: boolean }) {
         )}
       </fieldset>
 
-      <Field label="Kategooria" hint="Soovitus tehti ostu sisu põhjal, saad seda muuta.">
-        <Select
-          value={category}
-          onValueChange={setCategory}
-          options={CATEGORIES.map((c) => ({ value: c, label: c }))}
-          ariaLabel="Kategooria"
-        />
-      </Field>
+      {hasItems ? (
+        items.map(
+          (item, n) =>
+            item.selected && (
+              <Field key={n} label={`Kategooria: ${item.name}`}>
+                <Select
+                  value={item.category}
+                  onValueChange={(v) => updateItem(n, { category: v })}
+                  options={CATEGORIES.map((c) => ({ value: c, label: c }))}
+                  ariaLabel={`Kategooria: ${item.name}`}
+                />
+              </Field>
+            ),
+        )
+      ) : (
+        <Field label="Kategooria" hint="Soovitus tehti ostu sisu põhjal, saad seda muuta.">
+          <Select
+            value={category}
+            onValueChange={setCategory}
+            options={CATEGORIES.map((c) => ({ value: c, label: c }))}
+            ariaLabel="Kategooria"
+          />
+        </Field>
+      )}
       {errorEl}
       <div className="flex gap-2">
         <Button variant="outline" onClick={() => setStep("review")}>

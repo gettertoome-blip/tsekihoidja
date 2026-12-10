@@ -12,7 +12,7 @@ export type ExtractMeta = {
 const EMPTY: Extracted = { seller: "", date: "", content: "", total: "" };
 
 /** One product line of a receipt. `extra` marks bags, deposits, delivery etc. */
-export type ReceiptItem = { name: string; price: string; extra: boolean };
+export type ReceiptItem = { name: string; price: string; extra: boolean; category: string };
 
 export const MAX_CONTENT = 300;
 
