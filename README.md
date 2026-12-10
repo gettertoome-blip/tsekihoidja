@@ -10,6 +10,8 @@ Next.js (App Router) + TypeScript, Tailwind CSS, Prisma and PostgreSQL. UI langu
 | `DATABASE_URL` | yes      | PostgreSQL connection string                                       |
 | `DEMO_MODE`    | no       | `true` (default) or `false`. See "Demo mode" below                 |
 | `PORT`         | no       | Port to listen on (set automatically by most hosting platforms)    |
+| `ANTHROPIC_API_KEY` | when `DEMO_MODE=false` | Used by `POST /api/extract` to read receipt photos |
+| `EXTRACT_MODEL` | no      | Model for reading receipts (default `claude-haiku-5-5`)            |
 
 Copy `.env.example` to `.env` for local use. Never commit `.env`.
 

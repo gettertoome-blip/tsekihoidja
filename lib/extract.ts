@@ -2,6 +2,42 @@ import { SAMPLES, type Sample } from "@/lib/samples";
 
 export type Extracted = Pick<Sample, "seller" | "date" | "content" | "total">;
 
+export type ExtractMeta = {
+  source: "llm" | "failed";
+  model: string;
+  ms: number;
+  reason?: string;
+};
+
+const EMPTY: Extracted = { seller: "", date: "", content: "", total: "" };
+
+/**
+ * Real extractor: sends the (already compressed) photo to POST /api/extract.
+ * Never throws; on any problem it returns empty fields with source "failed".
+ */
+export async function serverExtract(image: Blob): Promise<{ data: Extracted; meta: ExtractMeta }> {
+  const started = Date.now();
+  const failed = (reason: string) => ({
+    data: { ...EMPTY },
+    meta: { source: "failed" as const, model: "", ms: Date.now() - started, reason },
+  });
+  try {
+    const form = new FormData();
+    form.set("file", image, "receipt.jpg");
+    const res = await fetch("/api/extract", {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) return failed(`http_${res.status}`);
+    const body = await res.json();
+    if (!body?.data || !body?.meta) return failed("bad_response");
+    return { data: { ...EMPTY, ...body.data }, meta: body.meta };
+  } catch {
+    return failed("network");
+  }
+}
+
 export function fromSample(s: Sample): Extracted {
   return { seller: s.seller, date: s.date, content: s.content, total: s.total };
 }

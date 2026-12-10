@@ -9,7 +9,7 @@ import { Field, Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { CATEGORIES, suggestCategory } from "@/lib/categories";
 import { addYearsIso, isoToDisplay } from "@/lib/dates";
-import { fromSample, mockExtract } from "@/lib/extract";
+import { fromSample, mockExtract, serverExtract, type ExtractMeta } from "@/lib/extract";
 import { compressForUpload, makeThumb } from "@/lib/image";
 import { SAMPLES, sampleLabel } from "@/lib/samples";
 import { useLocalDemo } from "@/lib/demo-client";
@@ -34,6 +34,8 @@ export function AddReceipt({ demo }: { demo: boolean }) {
   const [category, setCategory] = useState<string>(CATEGORIES[CATEGORIES.length - 1]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Result info of the last automatic reading; kept in state only, never stored.
+  const [meta, setMeta] = useState<ExtractMeta | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
 
@@ -62,6 +64,7 @@ export function AddReceipt({ demo }: { demo: boolean }) {
   function retake() {
     setPhoto(null);
     setImage(null);
+    setMeta(null);
     setError("");
   }
 
@@ -81,12 +84,26 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     setError("");
     setStep("reading");
     try {
-      const [blob, result] = await Promise.all([
-        compressForUpload(photo.file ?? photo.url),
-        mockExtract(photo.sampleId),
-      ]);
-      setImage(blob);
-      applySample(result.sample.id);
+      if (demo) {
+        // Demo mode keeps the mock reader (no API calls).
+        const [blob, result] = await Promise.all([
+          compressForUpload(photo.file ?? photo.url),
+          mockExtract(photo.sampleId),
+        ]);
+        setImage(blob);
+        setMeta(null);
+        applySample(result.sample.id);
+      } else {
+        const blob = await compressForUpload(photo.file ?? photo.url);
+        const { data, meta: m } = await serverExtract(blob);
+        setImage(blob);
+        setMeta(m);
+        setSampleId("");
+        setSeller(data.seller);
+        setDate(data.date);
+        setContent(data.content);
+        setTotal(data.total);
+      }
       setStep("review");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Pildi töötlemine ebaõnnestus.");
@@ -136,6 +153,7 @@ export function AddReceipt({ demo }: { demo: boolean }) {
   function reset() {
     setPhoto(null);
     setImage(null);
+    setMeta(null);
     setSampleId("");
     setSeller("");
     setDate("");
@@ -262,17 +280,25 @@ export function AddReceipt({ demo }: { demo: boolean }) {
   if (step === "review") {
     return (
       <Card className="space-y-4 p-5">
-        <p className="rounded-lg bg-primary-soft px-3 py-2 text-sm font-medium text-primary-dark">
-          Tuvastatud automaatselt - palun kontrolli
-        </p>
-        <Field label="Näidis (demo)">
-          <Select
-            value={sampleId}
-            onValueChange={applySample}
-            options={SAMPLES.map((s) => ({ value: s.id, label: sampleLabel(s) }))}
-            ariaLabel="Vaheta näidist"
-          />
-        </Field>
+        {meta?.source === "failed" ? (
+          <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+            Automaatne väljalugemine ei õnnestunud, täida väljad käsitsi
+          </p>
+        ) : (
+          <p className="rounded-lg bg-primary-soft px-3 py-2 text-sm font-medium text-primary-dark">
+            Tuvastatud automaatselt - palun kontrolli
+          </p>
+        )}
+        {demo && (
+          <Field label="Näidis (demo)">
+            <Select
+              value={sampleId}
+              onValueChange={applySample}
+              options={SAMPLES.map((s) => ({ value: s.id, label: sampleLabel(s) }))}
+              ariaLabel="Vaheta näidist"
+            />
+          </Field>
+        )}
         <Field label="Müüja">
           <Input value={seller} onChange={(e) => setSeller(e.target.value)} />
         </Field>
