@@ -11,14 +11,32 @@ export type ExtractMeta = {
 
 const EMPTY: Extracted = { seller: "", date: "", content: "", total: "" };
 
+/** One product line of a receipt. `extra` marks bags, deposits, delivery etc. */
+export type ReceiptItem = { name: string; price: string; extra: boolean };
+
+export const MAX_CONTENT = 300;
+
+/** Comma-separated product names; whole names only, within the content limit. */
+export function contentFromItems(items: ReceiptItem[]): string {
+  let out = "";
+  for (const { name } of items) {
+    const next = out ? `${out}, ${name}` : name;
+    if (next.length <= MAX_CONTENT) out = next;
+  }
+  return out;
+}
+
 /**
  * Real extractor: sends the (already compressed) photo to POST /api/extract.
  * Never throws; on any problem it returns empty fields with source "failed".
  */
-export async function serverExtract(image: Blob): Promise<{ data: Extracted; meta: ExtractMeta }> {
+export async function serverExtract(
+  image: Blob,
+): Promise<{ data: Extracted; items: ReceiptItem[]; meta: ExtractMeta }> {
   const started = Date.now();
   const failed = (reason: string) => ({
     data: { ...EMPTY },
+    items: [] as ReceiptItem[],
     meta: { source: "failed" as const, model: "", ms: Date.now() - started, reason },
   });
   try {
@@ -32,7 +50,11 @@ export async function serverExtract(image: Blob): Promise<{ data: Extracted; met
     if (!res.ok) return failed(`http_${res.status}`);
     const body = await res.json();
     if (!body?.data || !body?.meta) return failed("bad_response");
-    return { data: { ...EMPTY, ...body.data }, meta: body.meta };
+    return {
+      data: { ...EMPTY, ...body.data },
+      items: Array.isArray(body.items) ? body.items : [],
+      meta: body.meta,
+    };
   } catch {
     return failed("network");
   }

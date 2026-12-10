@@ -9,7 +9,15 @@ import { Field, Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { CATEGORIES, suggestCategory } from "@/lib/categories";
 import { addYearsIso, isoToDisplay } from "@/lib/dates";
-import { fromSample, mockExtract, serverExtract, type ExtractMeta } from "@/lib/extract";
+import {
+  contentFromItems,
+  fromSample,
+  MAX_CONTENT,
+  mockExtract,
+  serverExtract,
+  type ExtractMeta,
+  type ReceiptItem,
+} from "@/lib/extract";
 import { compressForUpload, makeThumb } from "@/lib/image";
 import { SAMPLES, sampleLabel } from "@/lib/samples";
 import { useLocalDemo } from "@/lib/demo-client";
@@ -36,6 +44,8 @@ export function AddReceipt({ demo }: { demo: boolean }) {
   const [busy, setBusy] = useState(false);
   // Result info of the last automatic reading; kept in state only, never stored.
   const [meta, setMeta] = useState<ExtractMeta | null>(null);
+  // Product lines read from the receipt; ticked ones make up "Ostu sisu".
+  const [items, setItems] = useState<(ReceiptItem & { selected: boolean })[]>([]);
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
 
@@ -65,6 +75,7 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     setPhoto(null);
     setImage(null);
     setMeta(null);
+    setItems([]);
     setError("");
   }
 
@@ -77,6 +88,12 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     setDate(d.date);
     setContent(d.content);
     setTotal(d.total);
+  }
+
+  function toggleItem(index: number) {
+    const next = items.map((i, n) => (n === index ? { ...i, selected: !i.selected } : i));
+    setItems(next);
+    setContent(contentFromItems(next.filter((i) => i.selected)));
   }
 
   async function usePhoto() {
@@ -92,12 +109,14 @@ export function AddReceipt({ demo }: { demo: boolean }) {
         ]);
         setImage(blob);
         setMeta(null);
+        setItems([]);
         applySample(result.sample.id);
       } else {
         const blob = await compressForUpload(photo.file ?? photo.url);
-        const { data, meta: m } = await serverExtract(blob);
+        const { data, items: lines, meta: m } = await serverExtract(blob);
         setImage(blob);
         setMeta(m);
+        setItems(lines.map((i) => ({ ...i, selected: !i.extra })));
         setSampleId("");
         setSeller(data.seller);
         setDate(data.date);
@@ -115,6 +134,9 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     setError("");
     if (!seller.trim() || !content.trim() || !date) {
       return setError("Müüja, ostukuupäev ja ostu sisu on kohustuslikud.");
+    }
+    if (content.trim().length > MAX_CONTENT) {
+      return setError(`Ostu sisu võib olla kuni ${MAX_CONTENT} märki.`);
     }
     if (total && !/^\d{1,8}([.,]\d{1,2})?$/.test(total.trim())) {
       return setError("Summa peab olema number, nt 129.90.");
@@ -154,6 +176,7 @@ export function AddReceipt({ demo }: { demo: boolean }) {
     setPhoto(null);
     setImage(null);
     setMeta(null);
+    setItems([]);
     setSampleId("");
     setSeller("");
     setDate("");
@@ -305,6 +328,23 @@ export function AddReceipt({ demo }: { demo: boolean }) {
         <Field label="Ostukuupäev">
           <DatePicker value={date} onChange={setDate} ariaLabel="Ostukuupäev" />
         </Field>
+        {items.length > 0 && (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Tooted tšekil</legend>
+            <p className="text-sm text-muted">Märgi tooted, mida soovid säilitada.</p>
+            <ul className="space-y-1">
+              {items.map((item, n) => (
+                <li key={n}>
+                  <label className="flex items-center gap-3 rounded-lg border border-border p-3 text-sm">
+                    <input type="checkbox" className="accent-primary" checked={item.selected} onChange={() => toggleItem(n)} />
+                    <span className="min-w-0 flex-1 break-words">{item.name}</span>
+                    {item.price && <span className="whitespace-nowrap text-muted">{item.price} €</span>}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+        )}
         <Field label="Ostu sisu">
           <Input value={content} onChange={(e) => setContent(e.target.value)} />
         </Field>
