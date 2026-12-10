@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { HttpError, requireUser, route } from "@/lib/api";
+import { demoEnabled } from "@/lib/demo";
 import { extractWithLlm, sniffImageType } from "@/lib/llm-extract";
 import { clientIp, tooManyAttempts } from "@/lib/rate-limit";
 import { MAX_IMAGE_BYTES } from "@/lib/receipts";
@@ -10,6 +11,8 @@ export const dynamic = "force-dynamic";
 const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 
 export const POST = route(async (req: Request) => {
+  // Demo mode uses the mock reader, and its login is public: keep the API key unreachable.
+  if (demoEnabled()) return new Response(null, { status: 404 });
   const user = await requireUser();
   // Per user (the API key is mine, so strangers must not burn it), plus per IP.
   if (
