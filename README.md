@@ -37,6 +37,8 @@ npx tsx scripts/reset-participant-password.ts P03     # new password, signs P03 
 npx tsx scripts/purge-study-data.ts                   # counts only (P01…P10)
 npx tsx scripts/purge-study-data.ts --confirm         # deletes permanently
 npx tsx scripts/purge-study-data.ts "Name One" P02    # specific users
+npx tsx scripts/clear-research-log.ts                 # counts of study log rows (all)
+npx tsx scripts/clear-research-log.ts --confirm       # delete only the log rows, keep accounts and receipts
 ```
 
 Isolation check against the running app (creates and removes one receipt as P02):
