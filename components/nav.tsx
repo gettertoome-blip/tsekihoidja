@@ -21,7 +21,7 @@ export function AppNav() {
       <header className="sticky top-0 z-30 hidden border-b border-border bg-card/90 backdrop-blur md:block">
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4">
           <Link href="/" className="flex items-center gap-2 font-semibold text-primary">
-            <Receipt className="h-5 w-5" /> Tšekihoidja
+            <Receipt className="h-5 w-5" /> Tšekiton
           </Link>
           <nav className="flex gap-1">
             {items.map(({ href, label, icon: Icon }) => (

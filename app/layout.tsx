@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Tšekihoidja",
+  title: "Tšekiton",
   description: "Hoia oma tšekid digitaalselt ja leia need vajadusel kiiresti üles.",
 };
 

@@ -57,7 +57,7 @@ export function AuthForm({
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 px-4 py-10">
       <div className="flex items-center justify-center gap-2 text-2xl font-semibold text-primary">
-        <Receipt className="h-7 w-7" /> Tšekihoidja
+        <Receipt className="h-7 w-7" /> Tšekiton
       </div>
       <Card className="space-y-4 p-5">
         <h1 className="text-xl font-semibold">{mode === "login" ? "Logi sisse" : "Loo konto"}</h1>

@@ -1,4 +1,4 @@
-# Tšekihoidja (Receipt Keeper)
+# Tšekiton (Receipt Keeper)
 
 Web app for storing receipts digitally so they can be found quickly later (e.g. for a warranty claim).
 Next.js (App Router) + TypeScript, Tailwind CSS, Prisma and PostgreSQL. UI language: Estonian.
